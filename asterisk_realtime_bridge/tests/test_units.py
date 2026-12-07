@@ -157,6 +157,14 @@ class ConfigTests(unittest.TestCase):
         cfg = self._load({"openai_api_key": "k", "pin": "1", "prompt": "Main.", "extra_instructions": "Extra."})
         self.assertEqual(cfg.instructions, "Main.\n\nAdditional instructions:\nExtra.\n")
 
+    def test_an_old_built_in_prompt_gets_the_current_rules(self):
+        from app.config import PROMPT_0_11
+        cfg = self._load({"openai_api_key": "k", "pin": "1234", "prompt": PROMPT_0_11})
+        self.assertIn("home_status", cfg.instructions)
+        self.assertNotIn("For any action or question", cfg.instructions)
+        custom = self._load({"openai_api_key": "k", "pin": "1234", "prompt": "Custom {assistant_name}."})
+        self.assertEqual(custom.instructions, "Custom Assistant.\n")
+
     def test_manifest_default_prompt_matches_the_built_in_template(self):
         """The template pre-filled in config.yaml must not drift from the code."""
         path = os.path.join(os.path.dirname(__file__), "..", "config.yaml")

@@ -72,7 +72,8 @@ class HomeAssistantTests(unittest.IsolatedAsyncioTestCase):
     async def test_primary_agent_answer(self):
         http = FakeHttp({"conversation.home_assistant": reply("action_done", "Done")})
         ha = HomeAssistant(http, ("http://a",), "tok", "conversation.home_assistant", "en")
-        self.assertEqual(await ha.ask("turn on the light"), {"type": "action_done", "response": "Done"})
+        self.assertEqual(await ha.ask("turn on the light"), {"type": "action_done", "response": "Done",
+                          "agent": "conversation.home_assistant"})
         self.assertEqual(http.requests[0][2], "Bearer tok")
 
     async def test_fallback_only_when_primary_errors(self):

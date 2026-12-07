@@ -95,7 +95,7 @@ class PinConfigTests(unittest.TestCase):
     def test_status_reading_rules_are_in_outbound_calls_only(self):
         cfg = Config(openai_api_key="k", pin="1234")
         self.assertIn("year 2000", cfg.instructions_for(OutboundCall(CALL_ID, "m", "QueryOnly"), "locked"))
-        self.assertNotIn("home_status", cfg.instructions)
+        self.assertNotIn("year 2000", cfg.instructions)
 
     def test_outbound_instructions(self):
         cfg = Config(openai_api_key="k", pin="1234")
@@ -491,7 +491,7 @@ class InboundPinTests(unittest.IsolatedAsyncioTestCase):
         auth = call_auth(self.cfg(), None, "0034600333444")
         self.assertEqual((auth.state, auth.person), ("pin", "person.sonia"))
         update = build_session_update(self.cfg(), None, auth)
-        self.assertEqual([t["name"] for t in update["session"]["tools"]], ["verify_pin", "home", "hang_up"])
+        self.assertEqual([t["name"] for t in update["session"]["tools"]], ["verify_pin", "home_status", "home", "hang_up"])
         session, ws, home, task = await self.run_inbound(auth)
         hint = ws.of_type("response.create")[0]["response"]["instructions"]
         self.assertIn("PIN", hint)

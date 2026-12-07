@@ -77,8 +77,9 @@ Security:
 - For locks, alarms, doors, gates and garage doors always ask for explicit confirmation ("do you really want me to open it?") before acting.
 
 Home:
-- For any action or question about the home, use the home tool with ONE clear request in natural language, for example "turn on the living room light" or "is the garage door open?". Write the request in {language_name} (language code "{language}"), because that is the language Home Assistant understands.
-- Tell the caller the result in your own words. If the tool returns an error, say so honestly. Never invent states or actions.
+- For questions about how something is now, use the home_status tool and answer only from what it returns: if something is not in its list, say you have no information about it.
+- To change something, use the home tool with ONE clear request in natural language, for example "turn on the living room light". Write the request in {language_name} (language code "{language}"), because that is the language Home Assistant understands.
+- Tell the caller the result in your own words. If a tool returns an error or a note, follow it and say so honestly. Never invent states or actions.
 
 Call:
 - If the caller says goodbye or needs nothing else, say a brief goodbye and call the hang_up tool.
@@ -289,6 +290,22 @@ What can be read is set **only in the add-on configuration** (never per call, so
 * `query_exclude`: labels, entity ids or device names to remove from that scope. A name that is both a label and a device excludes both.
 
 Labels on a device apply to its entities. Names are matched ignoring case and accents. Incoming calls and `Management` calls after the PIN are unchanged: the request goes to your conversation agent, which only sees what is exposed to Assist.
+
+Incoming calls also have `home_status`: with a PIN it answers only once the PIN is verified, and the assistant uses it for questions ("how is X now?") and the `home` tool only to change things.
+
+### Answers from the conversation agent
+
+Every answer of `conversation_agent` / `fallback_agent` is written to the log (`home answer from <agent> (<type>): <text>`, first 300 characters), so a wrong reply can be traced. When the answer is an error, or comes from `fallback_agent` (an LLM may not see the device and still answer something plausible, such as "no alarm is on"), the assistant gets a note telling it not to deduce a state and to say it has no access instead.
+
+### Example: an alarm you can check and arm but not disarm by phone
+
+Do not expose the alarm panel to Assist (any caller with a PIN could disarm it). Instead expose:
+
+* a template sensor with the panel's state in words (for example "Armed (away)", "Disarmed"), readable before the PIN;
+* a script that arms it (for Alarmo: `alarmo.arm` with `skip_delay: true`, so there is no exit delay during a call) and returns what happened, including the open sensors when it refuses;
+* a second script that arms it ignoring the open sensors (`force: true`), whose description tells the assistant to use it only after the person confirms.
+
+There is no script to disarm, so the assistant cannot do it.
 
 ### Results
 
@@ -514,6 +531,7 @@ OpenAI has no API for the remaining prepaid credit; set spending alerts and auto
 | The assistant interrupts itself | Raise `vad_threshold` (0.6–0.7) or try `semantic_vad`; echo is the usual cause |
 | "Could not reach Home Assistant" | Check the add-on log; it uses `http://supervisor/core/api` and falls back to `http://172.30.32.2/core/api` |
 | A home request is not understood | Try a `fallback_agent`, describe your device names in `extra_instructions`, or check that the entity is exposed to Assist |
+| The assistant says something about the home that is wrong | Look for `home answer from` in the log: it shows which agent answered and what it said |
 | The repository does not show the add-on | `repository.yaml` must be at the repository root and the URL must be the repository's; refresh the store |
 
 ## Uninstall
