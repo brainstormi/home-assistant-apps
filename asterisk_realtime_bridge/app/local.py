@@ -41,7 +41,7 @@ from .config import PROFILE_MANAGE, Config
 from .fallback import Fallback
 from .outbound import OutboundCall
 from .pins import CallAuth
-from .session import call_auth
+from .session import call_auth, log_answer
 from .stt import Segmenter, to_wav, upsample
 
 log = logging.getLogger(__name__)
@@ -414,6 +414,7 @@ class LocalConversation:
             log.warning("[%s] local: Home Assistant failed: %s", self.call_id, err)
             await self.say(self.text["no_answer"])
             return
+        log_answer(self.call_id, result)
         await self.say(result.get("response") or self.text["no_answer"])
 
     async def _read_only(self, text: str) -> None:

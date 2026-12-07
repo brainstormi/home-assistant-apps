@@ -120,7 +120,7 @@ class SessionTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(update["audio"]["input"]["format"], {"type": "audio/pcmu"})
         self.assertTrue(update["audio"]["input"]["turn_detection"]["interrupt_response"])
         names = [t["name"] for t in update["tools"]]
-        self.assertEqual(names, ["verify_pin", "home", "hang_up"])
+        self.assertEqual(names, ["verify_pin", "home_status", "home", "hang_up"])
         no_pin = build_session_update(Config(openai_api_key="k", pin_enabled=False))
         self.assertNotIn("verify_pin", [t["name"] for t in no_pin["session"]["tools"]])
 
@@ -239,6 +239,43 @@ class SessionTests(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(out["ok"])
         self.assertEqual(out["response"], "Done")
         self.assertGreaterEqual(len(self.ws.of_type("response.create")), 2)
+
+    async def test_home_status_on_incoming_calls_waits_for_the_pin(self):
+        await self.ready()
+        self.ws.push(call("home_status", {}, "s1"))
+        await asyncio.sleep(0.05)
+        self.assertIn("PIN", self.ws.tool_outputs()[0]["error"])
+        self.ws.push(call("verify_pin", {"pin": "1234"}, "s2"))
+        await asyncio.sleep(0.05)
+        self.ws.push(call("home_status", {}, "s3"))
+        await asyncio.sleep(0.05)
+        # No status reader in this session: the PIN gate is passed, then it says so.
+        self.assertNotIn("PIN", self.ws.tool_outputs()[2]["error"])
+
+    async def test_fallback_and_failed_answers_carry_a_note(self):
+        answers = iter([
+            {"type": "query_answer", "response": "No alarm is on", "agent": "conversation.llm", "fallback": True},
+            {"type": "error", "response": "I do not know", "agent": "conversation.home_assistant"},
+            {"type": "action_done", "response": "Done", "agent": "conversation.home_assistant"},
+        ])
+
+        async def ask(text):
+            return next(answers)
+
+        self.home.ask = ask
+        await self.ready()
+        self.ws.push(call("verify_pin", {"pin": "1234"}, "n0"))
+        await asyncio.sleep(0.05)
+        with self.assertLogs("app.session", "INFO") as logs:
+            for i in range(3):
+                self.ws.push(call("home", {"request": "arm the alarm"}, f"n{i + 1}"))
+                await asyncio.sleep(0.05)
+        fallback, failed, done = self.ws.tool_outputs()[1:]
+        self.assertIn("fallback agent", fallback["note"])
+        self.assertIn("could not", failed["note"])
+        self.assertNotIn("note", done)
+        self.assertTrue(any("home answer from conversation.llm (query_answer): No alarm is on" in line
+                            for line in logs.output))
 
     async def test_duplicate_call_ids_run_once(self):
         await self.ready()

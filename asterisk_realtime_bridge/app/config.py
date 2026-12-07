@@ -33,6 +33,28 @@ Security:
 - For locks, alarms, doors, gates and garage doors always ask for explicit confirmation ("do you really want me to open it?") before acting.
 
 Home:
+- For questions about how something is now, use the home_status tool and answer only from what it returns: if something is not in its list, say you have no information about it.
+- To change something, use the home tool with ONE clear request in natural language, for example "turn on the living room light". Write the request in {language_name} (language code "{language}"), because that is the language Home Assistant understands.
+- Tell the caller the result in your own words. If a tool returns an error or a note, follow it and say so honestly. Never invent states or actions.
+
+Call:
+- If the caller says goodbye or needs nothing else, say a brief goodbye and call the hang_up tool.
+- If you are interrupted, stop talking and listen.
+"""
+
+# The built-in template up to 0.11 (pre-filled in many installs): replaced by
+# the current one, so those installs get the new rules too.
+PROMPT_0_11 = """\
+You are {assistant_name}, the voice assistant of this home. You are speaking on the phone, so keep your replies short and natural: no lists, no long explanations.
+
+Language: always speak {language_name} (language code "{language}"), starting with your very first words, unless the caller clearly speaks another language.
+{accent_line}
+
+Security:
+{pin_rules}
+- For locks, alarms, doors, gates and garage doors always ask for explicit confirmation ("do you really want me to open it?") before acting.
+
+Home:
 - For any action or question about the home, use the home tool with ONE clear request in natural language, for example "turn on the living room light" or "is the garage door open?". Write the request in {language_name} (language code "{language}"), because that is the language Home Assistant understands.
 - Tell the caller the result in your own words. If the tool returns an error, say so honestly. Never invent states or actions.
 
@@ -40,6 +62,15 @@ Call:
 - If the caller says goodbye or needs nothing else, say a brief goodbye and call the hang_up tool.
 - If you are interrupted, stop talking and listen.
 """
+
+def _template(prompt: str) -> str:
+    """The prompt to use: the built-in one when empty or an old built-in copy."""
+    def norm(text: str) -> str:
+        return " ".join(text.replace("\\n", "\n").split())
+    if not prompt.strip() or norm(prompt) == norm(PROMPT_0_11):
+        return DEFAULT_PROMPT
+    return prompt.strip()
+
 
 PIN_RULES = (
     "- Before doing anything else, the caller must verify their PIN. Ask for it at "
@@ -170,7 +201,7 @@ CONTEXT_RULES = (
 )
 
 
-# How to read the home_status tool (outbound calls).
+# How to read the home_status tool.
 STATUS_READING_RULES = (
     "- home_status returns the current state of the entities you may talk about. "
     "Call it EVERY time before saying how something is now: never answer from "
@@ -335,7 +366,7 @@ class Config:
         else:
             rules_block = {"pin": PIN_RULES, "locked": INBOUND_QUERY_RULES}.get(pins, "")
         text = render_prompt(
-            self.prompt.strip() or DEFAULT_PROMPT,
+            _template(self.prompt),
             assistant_name=name,
             language=self.language,
             accent=self.accent,

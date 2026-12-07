@@ -51,6 +51,7 @@ class HomeAssistant:
         """Ask the main agent first; if it cannot handle the request and a
         fallback agent is configured (e.g. an LLM), hand the request to it."""
         result = await self._converse(self._agent_id, text)
+        result["agent"] = self._agent_id
         if result["type"] == "error" and self._fallback_agent:
             log.info(
                 "Agent %s could not handle the request; trying %s",
@@ -58,6 +59,8 @@ class HomeAssistant:
                 self._fallback_agent,
             )
             result = await self._converse(self._fallback_agent, text)
+            result["agent"] = self._fallback_agent
+            result["fallback"] = True
         return result
 
     async def converse(self, agent_id: str, text: str) -> dict[str, Any]:

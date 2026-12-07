@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.12.0
+- **Answers in the log:** every answer of the conversation agent is logged (`home answer from <agent> (<type>): <text>`).
+- **No guessed states:** when Home Assistant cannot answer, or the answer comes from `fallback_agent`, the result carries a note telling the assistant not to deduce a state and to say it has no access. Before, a vague LLM answer ("no alarm is on") could be repeated as "the alarm is off".
+- Incoming calls also get the read-only `home_status` tool (after the PIN, when there is one): questions are answered from the real state list, the `home` tool is for changes.
+- Built-in prompt: questions with `home_status`, changes with `home`, follow notes. An install that still has the 0.11 built-in prompt pre-filled gets the new one automatically; custom prompts are not changed.
+- DOCS: example of an alarm that can be checked and armed, but not disarmed, by phone.
+
 ## 0.11.0
 - `home_status` adds the `assistant_context` attribute of an entity (text written for the assistant, up to 2000 characters) as `context`. Any entity can provide it.
 - Outbound calls accept `context_entity`: that entity is readable with `home_status` during the call (read only, even outside the read-only scope) and the assistant is told to read it when asked what happened. See DOCS, "Incident context".

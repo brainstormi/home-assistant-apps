@@ -101,10 +101,10 @@ class _Status(Protocol):
 
 
 _HOME_INBOUND = (
-    "Control or query the home through Home Assistant. Pass ONE "
-    "request in natural language, for example 'turn on the living "
-    "room light' or 'is the garage door open?'. Returns Home "
-    "Assistant's response."
+    "Change something in the home through Home Assistant (only after the PIN "
+    "is verified). Pass ONE request in natural language, for example 'turn on "
+    "the living room light'. For questions about how something is now, use "
+    "home_status first. Returns Home Assistant's response."
 )
 _HOME_MANAGE = (
     "Change something in the home through Home Assistant (only after the PIN "
@@ -124,6 +124,39 @@ _STATUS_TOOL = {
         "properties": {"search": {"type": "string"}},
     },
 }
+
+
+MAX_LOGGED_ANSWER = 300
+NOTE_FAILED = (
+    "Home Assistant could not do or answer this. Tell the caller you could not, "
+    "and why if the response says it. Do not guess any state and do not say "
+    "it was done."
+)
+NOTE_FALLBACK = (
+    "This answer comes from a general-purpose fallback agent, which may not see "
+    "every device. Repeat only what it states clearly about the device asked "
+    "for. If it does not name that device, says it cannot find it or is vague, "
+    "tell the caller you have no access to that information: never deduce a "
+    "state from it (for example 'no alarm is on' does not mean the alarm is off)."
+)
+
+
+def log_answer(call_id: str, result: dict[str, Any]) -> None:
+    """What Home Assistant answered, so a wrong reply can be traced later."""
+    text = " ".join(str(result.get("response") or "").split())
+    if len(text) > MAX_LOGGED_ANSWER:
+        text = text[:MAX_LOGGED_ANSWER] + "…"
+    log.info("[%s] home answer from %s (%s): %s", call_id, result.get("agent") or "?",
+             result.get("type") or "?", text or "(no text)")
+
+
+def answer_notes(result: dict[str, Any]) -> dict[str, Any]:
+    """Guidance for the model next to Home Assistant's answer."""
+    if result.get("type") == "error":
+        return {"note": NOTE_FAILED}
+    if result.get("fallback"):
+        return {"note": NOTE_FALLBACK}
+    return {}
 
 
 def call_auth(cfg: Config, call: OutboundCall | None = None, number: str = "") -> CallAuth:
@@ -149,8 +182,9 @@ def build_tools(
     """Tools for an incoming call (``call`` None) or an outbound call."""
     state = (auth or call_auth(cfg, call)).state
     tools: list[dict[str, Any]] = []
-    if call is not None or state == "locked":
-        tools.append(_STATUS_TOOL)
+    # Read-only state, always offered: incoming calls with a PIN only get an
+    # answer from it once the PIN is verified (see the tool handler).
+    tools.append(_STATUS_TOOL)
     if state != "locked":
         # The tool that can act is not even offered when nothing may change.
         tools.append(
@@ -679,7 +713,9 @@ class CallSession:
         if name == "confirm_notice" and self.outbound is not None and self.outbound.confirm != "dtmf":
             self._confirm("implicit" if self.outbound.confirm == "implicit" else "voice")
             return {"ok": True, "message": "Confirmation recorded."}
-        if name == "home_status" and (self.outbound is not None or self._pin_state == "locked"):
+        if name == "home_status":
+            if self.outbound is None and self._pin_state == "pin" and not self._authed:
+                return {"ok": False, "error": "PIN not verified. Ask for the PIN before continuing."}
             return await self._home_status(str(args.get("search") or "").strip())
         if name == "home":
             request = str(args.get("request", "")).strip()
@@ -713,10 +749,12 @@ class CallSession:
             }
         log.info("[%s] home: %s", self.call_id, request)
         try:
-            return {"ok": True, **await self.home.ask(request)}
+            result = await self.home.ask(request)
         except Exception as err:  # noqa: BLE001 - report it to the model
             log.warning("[%s] failed to talk to Home Assistant: %r", self.call_id, err)
             return {"ok": False, "error": "Could not reach Home Assistant."}
+        log_answer(self.call_id, result)
+        return {"ok": True, **result, **answer_notes(result)}
 
     # --------------------------------------------------------------- PIN
     def _match_pin(self, digits: str, suffix: bool = False) -> str | None:
